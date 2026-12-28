@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Tally Light</title>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: 'Chakra Petch', sans-serif;
+      background-color: #111318;
+      color: #ffffff;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      transition: background-color 0.12s ease;
+    }
+
+    /* Normal Tally mode */
+    body.state-off { background-color: #111318; color: #cbd5e1; }
+    body.state-pvw { background-color: #00a846; color: #ffffff; }
+    body.state-pgm { background-color: #dc0000; color: #ffffff; }
+
+    /* Clear alert border when ON AIR */
+    body.state-pgm::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      border: 8px solid rgba(255, 255, 255, 0.85);
+      pointer-events: none;
+      z-index: 4;
+      animation: onAirPulse 1.4s ease-in-out infinite;
+    }
+    @keyframes onAirPulse {
+      0%, 100% { border-color: rgba(255, 255, 255, 0.85); }
+      50% { border-color: rgba(255, 255, 255, 0.25); }
+    }
+
+    /* Fullscreen quick status mode */
+    body.status-amber { background-color: #d97706; color: #ffffff; }
+    body.status-sky { background-color: #0284c7; color: #ffffff; }
+    body.status-purple { background-color: #6d28d9; color: #ffffff; }
+    body.status-blue { background-color: #1d4ed8; color: #ffffff; }
+
+    /* Top info bar */
+    .topbar {
+      flex-shrink: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px 6px;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .left-badges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      background: rgba(0, 0, 0, 0.52);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #fff;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .badge.awake {
+      background: rgba(0, 120, 50, 0.78);
+      border-color: rgba(134, 239, 172, 0.45);
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ff3b30;
+      flex-shrink: 0;
+    }
+    .dot.ok { background: #00e676; }
+
+    /* Direct message box from Admin */
+    .direct-msg-wrap {
+      flex-shrink: 0;
+      padding: 4px 12px 0;
+      z-index: 10;
+      display: none;
+      pointer-events: none;
+    }
+    .direct-msg-wrap.show { display: block; }
+    .direct-msg-card {
+      background: #0f172a;
+      border: 3px solid #facc15;
+      border-radius: 14px;
+      padding: 10px 14px;
+      text-align: center;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+    }
+    .direct-msg-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #fde047;
+      opacity: 0.9;
+      margin-bottom: 2px;
+      letter-spacing: 0.5px;
+    }
+    .direct-msg-text {
+      color: #fef08a;
+      font-size: clamp(20px, 6vw, 36px);
+      font-weight: 700;
+      line-height: 1.2;
+      word-break: break-word;
+    }
+
+    /* Center area for main status display */
+    .container {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 12px 18px;
+      cursor: pointer;
+    }
+    .cam-label {
+      font-size: clamp(54px, 18vw, 130px);
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 2px;
+    }
+    .status-pill-main {
+      margin-top: 14px;
+      padding: 8px 26px;
+      border-radius: 999px;
+      font-size: clamp(24px, 7.5vw, 52px);
+      font-weight: 700;
+      letter-spacing: 2.5px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+    }
+    body.state-off .status-pill-main {
+      color: #94a3b8;
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+    .tap-hint {
+      margin-top: 14px;
+      font-size: 12px;
+      opacity: 0.78;
+      background: rgba(0, 0, 0, 0.3);
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+    .tap-hint.hidden { display: none; }
+
+    /* Fullscreen quick status text */
+    .overlay-tag {
+      display: none;
+      font-size: 13px;
+      font-weight: 600;
+      background: rgba(0, 0, 0, 0.34);
+      padding: 5px 14px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .overlay-text {
+      display: none;
+      font-size: clamp(32px, 11vw, 76px);
+      font-weight: 700;
+      line-height: 1.18;
+      word-break: break-word;
+      max-width: 92vw;
+    }
+    .overlay-cam-tag {
+      display: none;
+      margin-top: 16px;
+      font-size: clamp(16px, 4.5vw, 26px);
+      font-weight: 700;
+      background: rgba(0, 0, 0, 0.32);
+      padding: 6px 20px;
+      border-radius: 999px;
+    }
+    body.overlay-mode .cam-label,
+    body.overlay-mode .status-pill-main { display: none; }
+    body.overlay-mode .overlay-tag,
+    body.overlay-mode .overlay-text,
+    body.overlay-mode .overlay-cam-tag { display: block; }
+
+    /* Bottom reply button dock */
+    .reply-dock {
+      flex-shrink: 0;
+      margin: 0 10px 10px;
+      padding: 10px;
+      border-radius: 16px;
+      background: rgba(10, 14, 23, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .reply-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #e2e8f0;
+      padding: 0 2px;
+    }
+    .reply-last {
+      color: #93c5fd;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .reply-last.sent { color: #6ee7b7; font-weight: 700; }
+
+    .reply-custom-row {
+      display: none;
+      gap: 6px;
+    }
+    .reply-custom-row.show { display: flex; }
+    .reply-custom-row input {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 15px;
+    }
+    .reply-custom-row button {
+      height: 44px;
+      padding: 0 18px;
+      border-radius: 10px;
+      border: none;
+      background: #2563eb;
+      color: #ffffff;
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    .reply-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .reply-btn {
+      min-height: 50px;
+      padding: 10px 8px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+    .reply-btn:active { transform: scale(0.96); }
+    .reply-btn:disabled { opacity: 0.6; }
+    .reply-btn.ok { background: #059669; }
+    .reply-btn.no { background: #dc2626; }
+    .reply-btn.done { background: #0284c7; }
+    .reply-btn.custom { background: #334155; }
+
+    #noSleepVideo {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0.001;
+      pointer-events: none;
+      bottom: 0;
+      left: 0;
+    }
+
+    /* Adjust spacing when mobile is in landscape mode */
+    @media (orientation: landscape) and (max-height: 520px) {
+      .cam-label { font-size: clamp(40px, 12vh, 80px); }
+      .status-pill-main { margin-top: 8px; padding: 6px 20px; font-size: clamp(18px, 6vh, 32px); }
+      .reply-grid { grid-template-columns: repeat(4, 1fr); }
+      .reply-btn { min-height: 44px; font-size: 14px; }
+    }
+  </style>
+</head>
+<body class="state-off">
+  <div class="topbar">
+    <div class="left-badges">
+      <div class="badge">
+        <span class="dot" id="connDot"></span>
+        <span id="connText">Connecting...</span>
+      </div>
+      <div class="badge" id="awakeBadge">☀️ Tap to Keep Awake</div>
+    </div>
+    <div class="badge" id="roomBadge">ROOM: -</div>
+  </div>
+
+  <div class="direct-msg-wrap" id="directMsgWrap">
+    <div class="direct-msg-card">
+      <div class="direct-msg-label">Message from Control Room</div>
+      <div class="direct-msg-text" id="directMsgText"></div>
+    </div>
+  </div>
+
+  <div class="container" id="screen">
+    <div class="cam-label" id="camLabel">CAM 1</div>
+    <div class="status-pill-main" id="statusText">STANDBY</div>
+
+    <div class="overlay-tag">Status from Control Room</div>
+    <div class="overlay-text" id="overlayText"></div>
+    <div class="overlay-cam-tag" id="overlayCamTag">CAM 1</div>
+
+    <div class="tap-hint" id="hint">Tap empty area for fullscreen & keep screen awake</div>
+  </div>
+
+  <div class="reply-dock" id="replyDock">
+    <div class="reply-meta">
+      <span>Reply to Control Room</span>
+      <span class="reply-last" id="replyLast">No message sent yet</span>
+    </div>
+    <div class="reply-custom-row" id="replyCustomRow">
+      <input type="text" id="customReplyInput" placeholder="Type a reply message..." />
+      <button type="button" id="sendCustomReplyBtn">Send</button>
+    </div>
+    <div class="reply-grid">
+      <button type="button" class="reply-btn ok" data-reply="Can do">✓ Can do</button>
+      <button type="button" class="reply-btn no" data-reply="Can't">✕ Can't</button>
+      <button type="button" class="reply-btn done" data-reply="Done">● Done</button>
+      <button type="button" class="reply-btn custom" id="toggleCustomBtn">✎ Type Message</button>
+    </div>
+  </div>
+
+  <video id="noSleepVideo" playsinline muted loop preload="auto"></video>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDcs-KtuVNXrp34_Qxpo0tc3ScU6jBHUek",
+      authDomain: "tally-ff3aa.firebaseapp.com",
+      databaseURL: "https://tally-ff3aa-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "tally-ff3aa",
+      storageBucket: "tally-ff3aa.firebasestorage.app",
+      messagingSenderId: "726565573886",
+      appId: "1:726565573886:web:9004a4f515ec3a53cd81af"
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const rawRoom = params.get('room') || 'default';
+    const roomId = rawRoom.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+    const camId = Math.max(1, Math.min(8, parseInt(params.get('cam'), 10) || 1));
+
+    document.title = `Tally CAM ${camId} (${roomId})`;
+    document.getElementById('camLabel').textContent = `CAM ${camId}`;
+    document.getElementById('overlayCamTag').textContent = `CAM ${camId}`;
+    document.getElementById('roomBadge').textContent = `ROOM: ${roomId}`;
+
+    const statusText = document.getElementById('statusText');
+    const overlayText = document.getElementById('overlayText');
+    const directMsgWrap = document.getElementById('directMsgWrap');
+    const directMsgText = document.getElementById('directMsgText');
+    const connDot = document.getElementById('connDot');
+    const connText = document.getElementById('connText');
+    const roomBadge = document.getElementById('roomBadge');
+    const awakeBadge = document.getElementById('awakeBadge');
+    const hint = document.getElementById('hint');
+    const noSleepVideo = document.getElementById('noSleepVideo');
+    const replyDock = document.getElementById('replyDock');
+    const replyLast = document.getElementById('replyLast');
+    const replyCustomRow = document.getElementById('replyCustomRow');
+    const customReplyInput = document.getElementById('customReplyInput');
+    const toggleCustomBtn = document.getElementById('toggleCustomBtn');
+
+    let lastTallyState = 0;
+    let prevTallyState = null;
+    let prevMsg = '';
+    let overlayData = null;
+
+    function vibrateDevice(pattern) {
+      try {
+        if (navigator.vibrate) navigator.vibrate(pattern);
+      } catch (e) {}
+    }
+
+    function renderScreen() {
+      if (overlayData && overlayData.active && overlayData.text) {
+        const colorClass = ['amber', 'sky', 'purple', 'blue'].includes(overlayData.color)
+          ? `status-${overlayData.color}`
+          : 'status-amber';
+        document.body.className = `overlay-mode ${colorClass}`;
+        overlayText.textContent = overlayData.text;
+        return;
+      }
+
+      if (lastTallyState === 2) {
+        document.body.className = 'state-pgm';
+        statusText.textContent = 'ON AIR';
+      } else if (lastTallyState === 1) {
+        document.body.className = 'state-pvw';
+        statusText.textContent = 'PREVIEW';
+      } else {
+        document.body.className = 'state-off';
+        statusText.textContent = 'STANDBY';
+      }
+    }
+
+    // Keep screen awake system
+    let wakeLock = null;
+    let fallbackActive = false;
+    noSleepVideo.src = 'data:video/mp4;base64,AAAAIGZ0eXBtcDQyAAAAAG1wNDJpc29tYXZjMQAAAEhmcmVlAAAAGW1kYXQAAAGzABAHAAABthBgUYb3gAAAACZtb292AAAAbG12aGQAAAAA';
+
+    function updateAwakeUI(isActive, modeLabel) {
+      if (isActive) {
+        awakeBadge.classList.add('awake');
+        awakeBadge.textContent = modeLabel || '☀️ Screen Awake';
+        hint.classList.add('hidden');
+      } else {
+        awakeBadge.classList.remove('awake');
+        awakeBadge.textContent = '☀️ Tap to Keep Awake';
+        hint.classList.remove('hidden');
+      }
+    }
+
+    async function enableNoSleepFallback() {
+      try {
+        await noSleepVideo.play();
+        fallbackActive = true;
+        updateAwakeUI(true, '☀️ Screen Awake (FB)');
+      } catch (e) {}
+    }
+
+    async function requestKeepAwake(fromUserGesture = false) {
+      if ('wakeLock' in navigator) {
+        try {
+          if (!wakeLock || wakeLock.released) {
+            wakeLock = await navigator.wakeLock.request('screen');
+            wakeLock.addEventListener('release', () => {
+              if (!fallbackActive) updateAwakeUI(false);
+            });
+          }
+          updateAwakeUI(true, '☀️ Screen Awake');
+          return;
+        } catch (err) {}
+      }
+      if (fromUserGesture || fallbackActive) {
+        await enableNoSleepFallback();
+      }
+    }
+
+    requestKeepAwake(false);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        requestKeepAwake(false);
+      }
+    });
+
+    async function handleUserActivate() {
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+      } catch (e) {}
+      await requestKeepAwake(true);
+    }
+
+    document.getElementById('screen').addEventListener('click', handleUserActivate);
+    document.addEventListener('touchstart', () => requestKeepAwake(true), { passive: true });
+
+    setInterval(() => {
+      if (document.visibilityState === 'visible' && (!wakeLock || wakeLock.released)) {
+        requestKeepAwake(false);
+      }
+    }, 30000);
+
+    // Connect to Firebase Realtime Database
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    function formatTime(ts) {
+      return new Date(ts).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    async function sendReply(text) {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      const buttons = replyDock.querySelectorAll('.reply-btn');
+      buttons.forEach((b) => (b.disabled = true));
+      replyLast.classList.remove('sent');
+      replyLast.textContent = 'Sending...';
+      try {
+        const now = Date.now();
+        await set(ref(db, `gostream_tally/rooms/${roomId}/camReplies/${camId}`), {
+          text: clean,
+          updatedAt: now
+        });
+        replyLast.classList.add('sent');
+        replyLast.textContent = `Last sent: ${clean} (${formatTime(now)})`;
+        vibrateDevice(30);
+      } catch (err) {
+        replyLast.textContent = 'Failed to send. Please try again.';
+      } finally {
+        buttons.forEach((b) => (b.disabled = false));
+      }
+    }
+
+    replyDock.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+
+    replyDock.querySelectorAll('button[data-reply]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sendReply(btn.dataset.reply);
+      });
+    });
+
+    toggleCustomBtn.addEventListener('click', () => {
+      const isOpen = replyCustomRow.classList.toggle('show');
+      toggleCustomBtn.textContent = isOpen ? '✕ Close Input' : '✎ Type Message';
+      if (isOpen) {
+        customReplyInput.focus();
+      }
+    });
+
+    function submitCustomReply() {
+      const val = customReplyInput.value.trim();
+      if (!val) return;
+      sendReply(val);
+      customReplyInput.value = '';
+      replyCustomRow.classList.remove('show');
+      toggleCustomBtn.textContent = '✎ Type Message';
+    }
+
+    document.getElementById('sendCustomReplyBtn').addEventListener('click', submitCustomReply);
+    customReplyInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitCustomReply();
+    });
+
+    onValue(ref(db, '.info/connected'), (snap) => {
+      if (snap.val() === true) {
+        connDot.classList.add('ok');
+        connText.textContent = 'Online';
+      } else {
+        connDot.classList.remove('ok');
+        connText.textContent = 'Disconnected';
+        lastTallyState = 0;
+        renderScreen();
+      }
+    });
+
+    onValue(ref(db, `gostream_tally/rooms/${roomId}/name`), (snap) => {
+      if (snap.val()) {
+        roomBadge.textContent = snap.val();
+      }
+    });
+
+    onValue(ref(db, `gostream_tally/rooms/${roomId}/cams/${camId}`), (snap) => {
+      const nextState = snap.val() || 0;
+      if (prevTallyState !== null && prevTallyState !== nextState && nextState === 2) {
+        vibrateDevice([80, 40, 80]);
+      }
+      prevTallyState = nextState;
+      lastTallyState = nextState;
+      renderScreen();
+    });
+
+    onValue(ref(db, `gostream_tally/rooms/${roomId}/statusOverlay`), (snap) => {
+      overlayData = snap.val();
+      renderScreen();
+    });
+
+    onValue(ref(db, `gostream_tally/rooms/${roomId}/camMessages/${camId}`), (snap) => {
+      const msg = (snap.val() || '').trim();
+      if (msg) {
+        directMsgText.textContent = msg;
+        directMsgWrap.classList.add('show');
+        if (msg !== prevMsg) vibrateDevice([60, 40, 60]);
+      } else {
+        directMsgText.textContent = '';
+        directMsgWrap.classList.remove('show');
+      }
+      prevMsg = msg;
+    });
+
+    onValue(ref(db, `gostream_tally/rooms/${roomId}/camReplies/${camId}`), (snap) => {
+      const data = snap.val();
+      if (data && data.text) {
+        const timeStr = data.updatedAt ? ` (${formatTime(data.updatedAt)})` : '';
+        replyLast.classList.add('sent');
+        replyLast.textContent = `Last sent: ${data.text}${timeStr}`;
+      } else {
+        replyLast.classList.remove('sent');
+        replyLast.textContent = 'No message sent yet';
+      }
+    });
+  </script>
+</body>
+</html>
